@@ -1,0 +1,128 @@
+// This is your Prisma schema file
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  role          Role           @default(USER)
+  isVerified    Boolean        @default(false)
+  referralCode  String?        @unique @default(cuid())
+  referredById  String?
+  referredBy    User?          @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]         @relation("Referrals")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  subscription  Subscription?
+  vpnConfig     VpnConfig?
+  payments      Payment[]
+  promoUsages   PromoUsage[]
+
+  @@map("users")
+}
+
+model Subscription {
+  id          String             @id @default(uuid())
+  userId      String             @unique
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan        Plan               @default(MONTHLY)
+  status      SubscriptionStatus @default(INACTIVE)
+  expiresAt   DateTime?
+  autoRenew   Boolean            @default(false)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@map("subscriptions")
+}
+
+model VpnConfig {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  remnaUuid     String?  @unique
+  configData    String?  @db.Text
+  subscribeUrl  String?
+  server        String?
+  trafficLimit  BigInt?
+  trafficUsed   BigInt?  @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("vpn_configs")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  yookassaId      String?       @unique
+  amount          Decimal       @db.Decimal(10, 2)
+  currency        String        @default("RUB")
+  status          PaymentStatus @default(PENDING)
+  plan            Plan
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+model PromoCode {
+  id           String       @id @default(uuid())
+  code         String       @unique
+  discount     Int          // процент скидки 1-100
+  maxUses      Int?
+  usedCount    Int          @default(0)
+  expiresAt    DateTime?
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+
+  usages       PromoUsage[]
+
+  @@map("promo_codes")
+}
+
+model PromoUsage {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  promoCodeId String
+  promoCode   PromoCode @relation(fields: [promoCodeId], references: [id])
+  usedAt      DateTime  @default(now())
+
+  @@unique([userId, promoCodeId])
+  @@map("promo_usages")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELLED
+  REFUNDED
+}
